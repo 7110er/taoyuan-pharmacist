@@ -1508,7 +1508,7 @@ var IN_APP = (function () {
   return /\bLine\/|FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|KAKAOTALK|; wv\)/i.test(ua);
 })();
 var IN_APP_MSG = '目前在 App 內建瀏覽器中開啟，Google 不允許在此登入。請點右上角「⋯」或分享選單，選擇「以瀏覽器開啟」（iPhone 用 Safari、Android 用 Chrome）後再登入。';
-var APP_VERSION = '7.7.0';
+var APP_VERSION = '7.7.2';
 var $ = function (id) { return document.getElementById(id); };
 var S = {
   session: null, user: null, catalog: null, data: {}, loadingKeys: {}, failedKeys: {},
@@ -13426,6 +13426,64 @@ function hcxSrcSel() {
   var srcs = Object.keys(HC.srcSeen).sort(); if (!srcs.length) return null;
   return axSelect('病人來源', ['ALL'].concat(srcs).map(function (v) { return { v: v, t: HC_SRC_TXT[v] || v }; }), HC.st.src || 'ALL', function (v) { HC.st.src = v; openDashboard(S.dashId); });
 }
+/* =====================================================================
+   v7.7.2｜全人用藥教育「深度照護表現」（2026-12-07 Sean 裁決）
+   資料：本站後台自行彙總「儀表板用_全人用藥教育」（網頁名稱「全人用藥教育本站彙總」）——
+     由照護平台「照護紀錄」去識別彙總；不讀照護平台月報。
+   計分同臨床藥學服務（kdxScore），件數改用加權件數：面向評估、藥師查核、教回逐項三項都完成＝2，
+     完成一或兩項＝1，都沒有＝0（D10）。
+   三組：A 疾病（照護平台疾病面向，橫向模組不列；D8）、B 病房／科別、C 裝置技巧（藥品代碼對到裝置品項；D9）。
+   ===================================================================== */
+var HCD = { T: ['全人用藥教育本站彙總', '儀表板用_全人用藥教育'], SRC: /LINE@教學資源|1110607/, P: null,
+  LINES: [
+    { name: '疾病', dim: '人員×面向', ok: function (k) { return HC_DIS.indexOf(k) >= 0 || HC_DIS.some(function (c) { return HC_PACKNAME[c] === k; }); }, lab: function (k) { return HC_PACKNAME[k] || k; } },
+    { name: '病房', dim: '人員×病房', ok: function (k) { return /^(\d{1,2}[A-Z]{0,2}\d?|[A-Z]{0,2}ICU\d?|RCC|ER)$/i.test(k); }, lab: function (k) { return k; }, none: '本期沒有病房碼（照護平台病房欄目前填的是科別名稱）。' }, /* 2026-12-07 Sean：病房只接受病房碼格式 */
+    { name: '科別', dim: '人員×科別', ok: function (k) { return !/^(未填|不適用|（空白）)/.test(k); }, lab: function (k) { return k; } },
+    { name: '裝置技巧', dim: '人員×裝置', ok: function () { return true; }, lab: function (k) { return k; } }
+  ] };
+function hcdLoad() {
+  if (HCD.P) return HCD.P;
+  var k = kdFindKey(HCD.T, HCD.SRC);
+  if (!k) return Promise.reject({ code: 'NO_KEY', message: '「全人用藥教育本站彙總」分頁尚未開放' });
+  return (HCD.P = axLoad(k).then(function (src) {
+    var c = src.cols, I = { ym: axCol(c, /^年月/), dim: axCol(c, /^維度/), key: axCol(c, /^鍵/), n: axCol(c, /^件數/), w: axCol(c, /^加權件數/), at: axCol(c, /^計算時間/) };
+    if (I.ym < 0 || I.dim < 0 || I.key < 0 || I.n < 0 || I.w < 0) throw { message: '「全人用藥教育本站彙總」欄位與規格不符' };
+    var M = { idx: {}, at: '' };
+    src.rows.forEach(function (r) { var ym = String(r[I.ym] || '').trim(); if (!/^\d{4}-\d{2}$/.test(ym)) return; var d = String(r[I.dim] || '').trim(), k = String(r[I.key] || '').trim(); ((M.idx[ym] = M.idx[ym] || {})[d] = M.idx[ym][d] || {})[k] = { n: +r[I.w] || 0, c: +r[I.n] || 0 }; var at = I.at >= 0 ? String(r[I.at] || '') : ''; if (at > M.at) M.at = at; });
+    return M;
+  }, function (e) { HCD.P = null; throw e; }));
+}
+function hcdCube(M, L, yms) {
+  var C = {};
+  yms.forEach(function (ym) { var d = (M.idx[ym] || {})[L.dim] || {}; Object.keys(d).forEach(function (k) { var i = k.indexOf('｜'); if (i < 0) return; var w = k.slice(0, i), it = k.slice(i + 1); if (!w || w === '（空白）' || !it || !L.ok(it)) return; var v = d[k].n; if (!v) return; (C[it] = C[it] || {})[w] = (C[it][w] || 0) + v; }); });
+  return C;
+}
+function hcdSum(M, yms, dim, key, f) { var t = 0; yms.forEach(function (ym) { var o = ((M.idx[ym] || {})[dim] || {})[key]; if (o) t += o[f || 'c']; }); return t; }
+function hcdCard(view, yms, lab) {
+  var sec = axEl('section', 'chart ax-card kd-card kdx-card'); sec.dataset.ax = 'hcDeep'; view.appendChild(sec);
+  ccSecHead(sec, '深度照護表現｜' + lab, '依疾病、病房、科別與裝置技巧，列出本期投入最多的同仁',
+    '<b>本期表現突出</b>：同一組內，本期有紀錄的項目共 n 項，每項滿分 100÷n 分；該項加權件數最多的同仁得滿分，其他同仁依比例得分。各項得分加總後取前 3 名（第 3 名同分者一併列出），依分數高低排列，畫面不顯示分數。<br><b>本期表現專精</b>：本期加權件數最多的 3 個項目，各列出該項最多的同仁（同數並列）。<br><b>加權件數</b>：面向評估、藥師查核、教回三項都完成算 2 件；完成一或兩項算 1 件；三項都沒有不計。教回完成＝教回逐項有答對、部分答對或答錯的紀錄，或教回結果為完全或部分理解。<br><b>病房</b>：只採病房碼（如 7B、ICU）。<br><b>項目</b>：疾病只列疾病面向（特殊製劑、用藥指導未分面向等橫向模組不列）；裝置技巧＝紀錄的藥品對到「裝置品項屬性」的型號。<br><b>資料</b>：本站後台由照護平台「照護紀錄」去識別彙總，每日更新；與照護平台月報定義不同，數字可能不一致。<br><b>限制</b>：以件數計分，排班多的同仁較容易列入；只有 1 件的項目也算一項。面向評估與藥師查核自 2026-12-04 起才有資料，之前的紀錄最多算 1 件。');
+  var grid = axEl('div', 'kd-grid'); sec.appendChild(grid); grid.appendChild(axEl('div', 'state', '載入中…'));
+  Promise.all([hcdLoad(), kdOptOut()]).then(function (r) {
+    var M = r[0], opt = r[1]; grid.innerHTML = '';
+    var rec = hcdSum(M, yms, '全部', '紀錄'), visits = hcdSum(M, yms, '全部', '人次'), full = hcdSum(M, yms, '完成', '三項', 'n'), ppl = {};
+    yms.forEach(function (ym) { Object.keys((M.idx[ym] || {})['人員'] || {}).forEach(function (w) { if (w !== '（空白）') ppl[w] = 1; }); });
+    sec.insertBefore(axEl('p', 'kd-team', '本期 ' + Object.keys(ppl).length + ' 位同仁、' + visits + ' 人次（' + rec + ' 筆紀錄；三項都完成 ' + full + ' 筆）。資料計算 ' + (M.at || '—') + '。'), grid);
+    var cnt = 0;
+    HCD.LINES.forEach(function (L) {
+      var R = kdxScore(hcdCube(M, L, yms)), t = axEl('article', 'kd-tile'); t.appendChild(axEl('h4', '', L.name));
+      if (!R.n) { t.appendChild(axEl('p', 'ax-muted', L.none || '本期沒有可計分的紀錄。')); grid.appendChild(t); return; }
+      var b1 = axEl('div', 'kd-row'); b1.appendChild(axEl('span', 'kd-lab', '本期表現突出')); var c1 = axEl('div', 'kd-chips'); kdxNames(c1, R.top, opt, 'hl'); b1.appendChild(c1); t.appendChild(b1);
+      var b2 = axEl('div', 'kd-row'); b2.appendChild(axEl('span', 'kd-lab', '本期表現專精')); var ul = axEl('ul', 'kdx-spec');
+      R.spec.forEach(function (s) { var li = axEl('li', ''); li.appendChild(axEl('span', 'kdx-it', L.lab(s.item))); var cc = axEl('span', 'kd-chips'); kdxNames(cc, s.who, opt, 'up'); li.appendChild(cc); ul.appendChild(li); });
+      b2.appendChild(ul); t.appendChild(b2); t.appendChild(axEl('small', 'kd-teamv', '本期 ' + R.n + ' 項、加權 ' + R.N + ' 件、' + R.people + ' 位同仁'));
+      grid.appendChild(t); cnt++;
+    });
+    if (opt.configured && !opt.ok) sec.appendChild(axEl('p', 'pc-basic', '「肯定顯示設定」讀取失敗，本期名單暫以人數呈現。'));
+  }, function (e) { grid.innerHTML = ''; grid.appendChild(axEl('div', 'state', e && e.code === 'NO_KEY' ? '「全人用藥教育本站彙總」分頁尚未開放（控制台「分頁開放」）。' : '深度照護表現資料暫時無法載入：' + ((e && e.message) || e))); });
+  return sec;
+}
+
 function hcxDraw() {
   var box = $('charts'); if (!box || !HCX.H) return; var bar = box.querySelector(':scope > .hcx-bar'), view = box.querySelector(':scope > .hcx-view'); if (!bar || !view) return;
   bar.innerHTML = ''; view.innerHTML = '';
@@ -13438,6 +13496,8 @@ function hcxDraw() {
   var pb = axEl('button', 'v7-btn', '列印本檢視'); pb.type = 'button'; pb.addEventListener('click', function () { hcxPrint(view); }); tools.appendChild(pb);
   var cb = axEl('button', 'v7-btn', '匯出彙總 CSV'); cb.type = 'button'; cb.title = '只匯出彙總表與指標磚，不含姓名、病歷號與照護內容'; cb.addEventListener('click', function () { hcxCsv(view); }); tools.appendChild(cb);
   try { if (HCX.view === 'month') hcxMonth(view, ctl); else hcxQuarter(view, ctl); } catch (e) { if (window.console) console.error(e); view.appendChild(axEl('div', 'state', '檢視產生失敗：' + (e && e.message || e))); }
+  /* v7.7.2 深度照護表現：放在頁底「怎麼算」之前 */
+  try { var dy = HCX.view === 'month' ? (HCX.ym ? [HCX.ym] : []) : (HCX.q ? mqQMonths(HCX.q) : []); if (dy.length) { var tm = view.querySelector(':scope > details.tx-method'), hs = hcdCard(view, dy, HCX.view === 'month' ? ccYmLab(HCX.ym) : ccxQLab(HCX.q)); if (tm) view.insertBefore(hs, tm); } } catch (e2) { if (window.console) console.error(e2); }
 }
 function hcxMount(box) {
   if (!box.querySelector(':scope > .hcx-bar')) {
@@ -13481,6 +13541,8 @@ function hcxMount(box) {
    卡片：標題為問句；固定一張圖或表＋狀態＋「下一步」規則提示＋判讀前提。只提示，不派工、不追蹤、不結案。
    小分母（三頁統一）：0＝—；1–4 只列件數（累積中）；5–19 比率附 95% 信賴區間；≥20 比率。
    評鑑條文：醫院評鑑基準－研修格式 108.11（109 年草案）第 2.5 章；本院現行版本條號【未經查證】。
+   v7.7.2（2026-12-07）：全人用藥教育月頁、季頁新增「深度照護表現」（疾病、病房、科別、裝置技巧；加權件數）；資料改讀本站後台自行彙總「全人用藥教育本站彙總」。
+   v7.7.1（2026-12-07）：病房四格圖橫軸自最少月數前 1 個月起畫、右側留白加大、同欄標籤自動錯開（原本點擠在右側、標籤被截）。
    v7.7.0（2026-12-07）：臨床藥學服務「深度照護表現」改版——服務線、疾病線、病房、科別四條線，本期表現突出（件數相對計分前 3 名）與本期表現專精（件數最多 3 項各列最多者）；月頁、季頁、分析檢視共用；刪除原五個比率面向；後台 HcSetup.gs 新增人員×服務線／主要疾病／病房／科別彙總。
    v7.6.0（2026-11-27）：共用圖形元件（子彈、堆疊、啞鈴、漏斗、斜率、信賴區間）與臨床藥學服務三層版型（批次 B、C）。
    v7.5.0（2026-11-27）：全站畫面用語整理（批次 A）——各卡計算說明集中到頁底「怎麼算、有什麼限制」；移除畫面上的施工與免責字樣；代號、統計縮寫、自創詞改為一般用語；「下一步」改「建議處理」，只在有事要做時出現。
@@ -13493,7 +13555,7 @@ function hcxMount(box) {
    v7.4.1（2026-11-25）：「下一步」提示文字與評鑑條文改讀設定分頁「儀表板下一步規則」「儀表板評鑑條文對應」；
    分頁未開放、讀取失敗或儲存格空白時，一律用本檔內建文字。觸發條件與門檻仍在程式內，改分頁不影響判定。
    ===================================================================== */
-var OP = { ver: '7.7.0', mqFrozen: false };
+var OP = { ver: '7.7.2', mqFrozen: false };
 var OP_CLAUSE = {
   TDM: { no: '2.5.10 符合 1；優良 3', t: '提供療劑監測（TDM）服務；有後續追蹤評估，建議獲醫師接受' },
   DDI: { no: '2.5.10 符合 3', t: '有藥品交互作用評估機制（紀錄、通知、檢討改進、預防）' },
@@ -13809,8 +13871,8 @@ function opMqRoll12(M, ym) {
 function opMqWinLab(W) { return opYmTw(W[0]) + '–' + opYmTw(W[W.length - 1]) + '（' + W.length + ' 個完整月）'; }
 /* 四格圖：橫軸有紀錄月數，縱軸每個有紀錄月的件數 */
 function opMqQuad(host, R) {
-  var ns = 'http://www.w3.org/2000/svg', w = 600, h = 320, L = 44, T = 14, B = 40, Rr = 16, pw = w - L - Rr, ph = h - T - B, xm = R.W.length, ym = Math.max(2, Math.ceil(Math.max.apply(null, R.el.map(function (r) { return r.d; }).concat([1])) + 0.5));
-  var X = function (v) { return L + v / xm * pw; }, Y = function (v) { return T + ph - v / ym * ph; };
+  var ns = 'http://www.w3.org/2000/svg', w = 600, h = 320, L = 44, T = 14, B = 40, Rr = 40, pw = w - L - Rr, ph = h - T - B, xm = R.W.length, x0 = Math.max(0, Math.min.apply(null, R.el.map(function (r) { return r.a; }).concat([xm])) - 1); if (x0 % 2) x0--; if (xm - x0 < 4) x0 = Math.max(0, xm - 4); var  ym = Math.max(2, Math.ceil(Math.max.apply(null, R.el.map(function (r) { return r.d; }).concat([1])) + 0.5));
+  var X = function (v) { return L + (v - x0) / (xm - x0) * pw; }, Y = function (v) { return T + ph - v / ym * ph; };
   var s = document.createElementNS(ns, 'svg'); s.setAttribute('viewBox', '0 0 ' + w + ' ' + h); s.setAttribute('class', 'op-quad'); s.setAttribute('role', 'img'); s.setAttribute('aria-label', '病房四格圖：橫軸有紀錄月數，縱軸每個有紀錄月的件數');
   var el = function (t, a, txt) { var e = document.createElementNS(ns, t); Object.keys(a).forEach(function (k) { e.setAttribute(k, a[k]); }); if (txt !== undefined) e.textContent = txt; s.appendChild(e); return e; };
   var qx = X(R.am), qy = Y(R.dm);
@@ -13818,18 +13880,20 @@ function opMqQuad(host, R) {
   el('rect', { x: L, y: qy, width: qx - L, height: T + ph - qy, fill: '#fffff0' }); el('rect', { x: qx, y: qy, width: L + pw - qx, height: T + ph - qy, fill: '#ebf8ff' });
   el('line', { x1: L, y1: T + ph, x2: L + pw, y2: T + ph, stroke: '#a0aec0' }); el('line', { x1: L, y1: T, x2: L, y2: T + ph, stroke: '#a0aec0' });
   el('line', { x1: qx, y1: T, x2: qx, y2: T + ph, stroke: '#4a5568', 'stroke-dasharray': '4 3' }); el('line', { x1: L, y1: qy, x2: L + pw, y2: qy, stroke: '#4a5568', 'stroke-dasharray': '4 3' });
-  for (var i = 0; i <= xm; i += 2) el('text', { x: X(i), y: T + ph + 14, 'font-size': 10, 'text-anchor': 'middle', fill: '#4a5568' }, String(i));
+  for (var i = x0; i <= xm; i += 2) el('text', { x: X(i), y: T + ph + 14, 'font-size': 10, 'text-anchor': 'middle', fill: '#4a5568' }, String(i));
   for (var j = 0; j <= ym; j++) el('text', { x: L - 6, y: Y(j) + 3, 'font-size': 10, 'text-anchor': 'end', fill: '#4a5568' }, String(j));
   el('text', { x: L + pw / 2, y: h - 6, 'font-size': 11, 'text-anchor': 'middle', fill: '#2d3748' }, '藥師投入：12 個月中有紀錄的月數（右＝常去）');
-  var yl = el('text', { x: 12, y: T + ph / 2, 'font-size': 11, 'text-anchor': 'middle', fill: '#2d3748', transform: 'rotate(-90 12 ' + (T + ph / 2) + ')' }, '問題密度：有紀錄月平均件數');
+  if (x0 > 0) el('text', { x: L + 2, y: T + ph + 28, 'font-size': 9, fill: '#718096' }, '橫軸自 ' + x0 + ' 個月起'); var yl = el('text', { x: 12, y: T + ph / 2, 'font-size': 11, 'text-anchor': 'middle', fill: '#2d3748', transform: 'rotate(-90 12 ' + (T + ph / 2) + ')' }, '問題密度：有紀錄月平均件數');
   var lab = [['增加照護班次', L + 6, T + 14, 'start'], ['維持（常去、問題多）', L + pw - 6, T + 14, 'end'], ['先照護兩週', L + 6, T + ph - 6, 'start'], ['可減少', L + pw - 6, T + ph - 6, 'end']];
   lab.forEach(function (t) { el('text', { x: t[1], y: t[2], 'font-size': 11, 'font-weight': 700, 'text-anchor': t[3], fill: '#4a5568' }, t[0]); });
-  var seen = {}, info = axEl('p', 'vz-qinfo', '點一個病房，看它的數字與建議。');
+  var info = axEl('p', 'vz-qinfo', '點一個病房，看它的數字與建議。'), LY = {}, col = {};
+  R.el.forEach(function (r) { (col[r.a] = col[r.a] || []).push(r); });
+  Object.keys(col).forEach(function (a) { var prev = -1e9; col[a].sort(function (p, q) { return Y(p.d) - Y(q.d); }).forEach(function (r) { var y = Math.max(Y(r.d) + 3, prev + 11); LY[r.u] = y; prev = y; }); });
   R.el.forEach(function (r) {
-    var cx = X(r.a), cy = Y(r.d), k = Math.round(cx / 6) + ',' + Math.round(cy / 6), off = (seen[k] = (seen[k] || 0) + 1) - 1;
+    var cx = X(r.a), cy = Y(r.d);
     var cc = el('circle', { cx: cx, cy: cy, r: 6, fill: MQR_COL[r.c] || '#718096', stroke: r.safe && r.sr > R.sm ? '#c53030' : '#fff', 'stroke-width': r.safe && r.sr > R.sm ? 2.5 : 1, style: 'cursor:pointer' }); cc.appendChild(document.createElementNS(ns, 'title')).textContent = r.u + '：' + r.n + ' 件／' + r.a + ' 個月（每月 ' + r.d.toFixed(1) + '）→ ' + MQR[r.c];
     (function (r) { cc.addEventListener('click', function () { info.textContent = r.u + '：12 個月 ' + r.n + ' 件，其中 ' + r.a + ' 個月有紀錄（有紀錄的月份平均 ' + r.d.toFixed(1) + ' 件）；高警訊 ' + r.hr + '、不接受 ' + r.rej + '、未解決 ' + r.o3 + ' → ' + MQR[r.c] + (r.why ? '（' + r.why + '）' : '') + (r.fillTxt ? '；待補：' + r.fillTxt : ''); }); })(r);
-    el('text', { x: cx + 7, y: cy + 3 + off * 11, 'font-size': 10, fill: '#1a202c' }, r.u);
+    if (Math.abs(LY[r.u] - cy - 3) > 1) el('line', { x1: cx + 6, y1: cy, x2: cx + 9, y2: LY[r.u] - 3, stroke: '#a0aec0', 'stroke-width': 0.8 }); el('text', { x: cx + 10, y: LY[r.u], 'font-size': 10, fill: '#1a202c' }, r.u);
   });
   var w0 = axEl('div', 'op-quadw'); w0.appendChild(s); w0.appendChild(axEl('p', 'vz-cap', '紅框＝高警訊、不接受與未解決占件數的比例高於各病房中位數。')); w0.appendChild(info); host.appendChild(w0); return w0;
 }
