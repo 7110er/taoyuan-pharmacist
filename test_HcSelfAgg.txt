@@ -1,0 +1,77 @@
+
+/* =====================================================================
+ * v7.7.2｜全人用藥教育：本站自行彙總（T09 脫鉤；2026-12-07 Sean 裁決）
+ * 讀：疾病全人照護紀錄控制台「照護紀錄」（新平台）與「裝置品項屬性」（藥品參考表）。
+ * 寫：1110607LINE@教學資源「儀表板用_全人用藥教育」——年月｜維度｜鍵｜件數｜加權件數｜計算時間。
+ * 去識別：只取白名單欄位；「病人雜湊」只在記憶體中用來算同病人同日人次，不寫出；不讀病歷號末四碼與任何文字欄。
+ * 加權件數：面向評估（L1）、藥師查核（L0）、教回逐項三項都完成＝2；完成一或兩項＝1；都沒有＝0（D10）。
+ *   L1 完成＝至少一題有值；L0 完成＝至少一項 OK 或 GAP；教回完成＝至少一項 Y、P 或 N。
+ * 裝置：紀錄「藥品代碼」對到「裝置品項屬性」處置代碼即計一筆，項目＝型號（D9）。
+ * 欄名對不上：整批不寫，保留前一版（fail-closed）。
+ * ===================================================================== */
+var HCS = { SRC_ID: '1R1fc1Hg7aWlacWQYyPGNlOploKdg4dY_K7eXjvLyEeE', REC: '照護紀錄', DEV: '裝置品項屬性', DST: '儀表板用_全人用藥教育', SHOW: '全人用藥教育本站彙總', SRCN: '1110607LINE@教學資源', ORDER: 992 };
+var HCS_COLS = { who: '姓名', pid: 'person_id', pt: '病人雜湊', day: '指導日期', at: '建立時間', pk: '主面向', ward: '病房', dept: '科別', l1: '面向評估', l0: '藥師查核', tb: '教回逐項', drug: '藥品代碼', lrn: '學習身分' };
+function hcsDay_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Taipei', 'yyyy-MM-dd');
+  var m = /^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/.exec(String(v || '').trim()); return m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : '';
+}
+function hcsPairs_(s) { return String(s || '').split(/[;；\n]/).map(function (x) { var i = x.indexOf('='); return i < 0 ? null : [x.slice(0, i).trim(), x.slice(i + 1).trim()]; }).filter(function (p) { return p && p[0]; }); }
+function hcsDone_(l1, l0, tb) {
+  var a = hcsPairs_(l1).some(function (p) { return p[1] !== ''; });
+  var b = hcsPairs_(l0).some(function (p) { return /^(OK|GAP)$/i.test(p[1]); });
+  var c = hcsPairs_(tb).some(function (p) { return /^(Y|P|N)$/i.test(p[1]); });
+  return { a: a, b: b, c: c, k: (a ? 1 : 0) + (b ? 1 : 0) + (c ? 1 : 0) };
+}
+function buildHcSelfAgg() {
+  var t0 = Date.now(), src = SpreadsheetApp.openById(HCS.SRC_ID), sh = src.getSheetByName(HCS.REC);
+  if (!sh) throw new Error('找不到分頁：' + HCS.REC);
+  var lc = sh.getLastColumn(), lr = sh.getLastRow(), head = sh.getRange(1, 1, 1, lc).getValues()[0].map(function (x) { return String(x).trim(); }), I = {}, miss = [];
+  Object.keys(HCS_COLS).forEach(function (k) { I[k] = head.indexOf(HCS_COLS[k]); if (I[k] < 0) miss.push(HCS_COLS[k]); });
+  if (miss.length) throw new Error('照護紀錄缺欄（不寫出，保留前一版）：' + miss.join('、'));
+  /* 只讀白名單欄位，逐欄取值 */
+  var col = {}; Object.keys(I).forEach(function (k) { col[k] = lr > 1 ? sh.getRange(2, I[k] + 1, lr - 1, 1).getValues().map(function (r) { return r[0]; }) : []; });
+  var dv = {}, ds = src.getSheetByName(HCS.DEV);
+  if (ds && ds.getLastRow() > 1) { var dh = ds.getRange(1, 1, 1, ds.getLastColumn()).getValues()[0].map(String), ic = dh.indexOf('處置代碼'), im = dh.indexOf('型號'); if (ic >= 0 && im >= 0) ds.getRange(2, 1, ds.getLastRow() - 1, ds.getLastColumn()).getValues().forEach(function (r) { var c = String(r[ic]).trim(), m = String(r[im]).trim(); if (c && m) dv[c] = m; }); }
+  var A = {}, add = function (ym, dim, key, w) { var k = ym + '\u0001' + dim + '\u0001' + key, o = A[k] || (A[k] = [0, 0]); o[0]++; o[1] += w; };
+  var seen = {}, n = 0, skip = 0;
+  for (var i = 0; i < col.who.length; i++) {
+    var day = hcsDay_(col.day[i]) || hcsDay_(col.at[i]); if (!day) { skip++; continue; }
+    var ym = day.slice(0, 7), who = String(col.who[i] || '').trim() || '（空白）', D = hcsDone_(col.l1[i], col.l0[i], col.tb[i]), w = D.k === 3 ? 2 : D.k ? 1 : 0;
+    var pk = String(col.pk[i] || '').trim() || '（空白）', ward = String(col.ward[i] || '').trim(), dept = String(col.dept[i] || '').trim(), pt = String(col.pt[i] || '').trim();
+    n++;
+    add(ym, '全部', '紀錄', w);
+    if (pt) { var pd = pt + '|' + day; if (!seen[pd]) { seen[pd] = 1; add(ym, '全部', '人次', 0); } }
+    add(ym, '完成', 'L1', D.a ? 1 : 0); add(ym, '完成', 'L0', D.b ? 1 : 0); add(ym, '完成', '教回', D.c ? 1 : 0); add(ym, '完成', '三項', D.k === 3 ? 1 : 0);
+    add(ym, '人員', who, w); add(ym, '人員×面向', who + '｜' + pk, w);
+    if (ward) add(ym, '人員×病房', who + '｜' + ward, w);
+    if (dept) add(ym, '人員×科別', who + '｜' + dept, w);
+    var dd = {}; String(col.drug[i] || '').split(/[;；,，、\s]+/).forEach(function (c) { c = c.trim(); if (c && dv[c] && !dd[dv[c]]) { dd[dv[c]] = 1; add(ym, '人員×裝置', who + '｜' + dv[c], w); } });
+  }
+  var stamp = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd HH:mm'), out = [['年月', '維度', '鍵', '件數', '加權件數', '計算時間']];
+  Object.keys(A).sort().forEach(function (k) { var p = k.split('\u0001'); out.push([p[0], p[1], p[2], A[k][0], A[k][1], stamp]); });
+  out.push(['對帳', '對帳', '來源有效列', n, '', stamp]); out.push(['對帳', '對帳', '無日期略過', skip, '', stamp]); out.push(['對帳', '對帳', '裝置對照品項', Object.keys(dv).length, '', stamp]);
+  pcnWrite_(SpreadsheetApp.openById(PCN.DST_ID), HCS.DST, out);
+  var msg = '全人用藥教育本站彙總完成｜來源 ' + n + ' 筆（無日期略過 ' + skip + '）｜輸出 ' + (out.length - 1) + ' 列｜裝置對照 ' + Object.keys(dv).length + ' 品項｜' + Math.round((Date.now() - t0) / 1000) + ' 秒';
+  try { log_('資訊', msg); } catch (e) { /* 略 */ }
+  Logger.log(msg); return msg;
+}
+/* 一次性：首次彙總＋分頁開放登記（全部可看、公開參考）；之後請設每日時間觸發 buildHcSelfAgg */
+function setupHcSelfAgg() {
+  var log = [buildHcSelfAgg()], ss = ctl_(), today = todayStr_();
+  log.push('掃描 ' + scanAll_() + ' 個分頁');
+  var sh = ss.getSheetByName(TAB.SHEETS), v = sh.getDataRange().getValues(), h = v[0], c = function (n) { var k = h.indexOf(n); if (k < 0) throw new Error('分頁開放缺欄：' + n); return k; }, hit = -1;
+  for (var r = 1; r < v.length; r++) if (String(v[r][c('來源')]) === HCS.SRCN && String(v[r][c('分頁名稱')]) === HCS.DST) { hit = r; break; }
+  if (hit < 0) throw new Error('找不到分頁列：' + HCS.DST);
+  var row = v[hit].slice(); row[c('開放')] = true; row[c('網頁顯示名稱')] = HCS.SHOW; row[c('排序')] = HCS.ORDER; row[c('學員可見範圍')] = '全部'; row[c('本人姓名欄位')] = ''; row[c('資料集類型')] = 'REFERENCE';
+  sh.getRange(hit + 1, 1, 1, row.length).setValues([row]); log.push('開放：' + HCS.DST);
+  var fs = ss.getSheetByName(TAB.FIELDS), fv = fs.getDataRange().getValues(), fh = fv[0], cnt = 0, f = function (n) { var k = fh.indexOf(n); if (k < 0) throw new Error('欄位設定缺欄：' + n); return k; };
+  for (var q = 1; q < fv.length; q++) {
+    if (String(fv[q][f('來源')]) !== HCS.SRCN || String(fv[q][f('分頁名稱')]) !== HCS.DST) continue;
+    var r2 = fv[q].slice(); r2[f('網頁顯示名稱')] = String(r2[f('原始標題')] || '').split(/\n/)[0].trim(); r2[f('資料分類')] = 'PUBLIC_REFERENCE'; r2[f('語意')] = ''; r2[f('所屬受評者欄')] = ''; r2[f('受評者角色')] = '';
+    r2[f('分類狀態')] = 'CONFIRMED'; r2[f('確認人')] = HC_WHO; r2[f('確認日期')] = today; fs.getRange(q + 1, 1, 1, r2.length).setValues([r2]); cnt++;
+  }
+  log.push('欄位分類 ' + cnt + ' 欄'); clearCfgCache_();
+  var msg = '全人用藥教育本站彙總設定｜' + log.join('｜') + '｜下一步：④ 發布權限設定、立即更新網頁資料、設定 buildHcSelfAgg 每日觸發';
+  try { log_('資訊', msg); } catch (e) { /* 略 */ }
+  Logger.log(msg); return msg;
+}
