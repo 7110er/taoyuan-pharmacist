@@ -996,6 +996,8 @@ table.grid td{max-width:320px}
 .kd-card{display:flex;flex-direction:column;gap:10px;background:linear-gradient(180deg,var(--wash) 0,var(--sheet) 120px);border-top:4px solid var(--teal)}
 .kd-card.kd-off{background:var(--sheet);border-top-color:var(--rule)}
 .kd-team{margin:0;font-size:.82rem;color:var(--ink-2)}
+.kdx-card .kd-row{grid-template-columns:92px 1fr}
+.kdx-spec{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}.kdx-spec li{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.kdx-it{font-size:.84rem;color:var(--ink-2)}.kdx-it::after{content:'：'}
 .kd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:10px}
 .kd-tile{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:var(--r-md);background:var(--sheet);border:1px solid var(--rule-2);min-width:0}
 .kd-tile h4{margin:0;font-size:.92rem;color:var(--ink)}
@@ -1506,7 +1508,7 @@ var IN_APP = (function () {
   return /\bLine\/|FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|KAKAOTALK|; wv\)/i.test(ua);
 })();
 var IN_APP_MSG = '目前在 App 內建瀏覽器中開啟，Google 不允許在此登入。請點右上角「⋯」或分享選單，選擇「以瀏覽器開啟」（iPhone 用 Safari、Android 用 Chrome）後再登入。';
-var APP_VERSION = '7.6.0';
+var APP_VERSION = '7.7.0';
 var $ = function (id) { return document.getElementById(id); };
 var S = {
   session: null, user: null, catalog: null, data: {}, loadingKeys: {}, failedKeys: {},
@@ -2628,7 +2630,7 @@ function dispName(n) { var k = normName(n); for (var x in DASH_RENAME) if (normN
 var DASH_LAYOUT = {
   '衛教諮詢成效': { order: ['ax:edKudos', 'ax:edKpi', 'ax:edSpc', 'ax:edDepth', 'ax:edMix', 'ax:edSat', 'ax:edDq'], collapse: [/./], collapseTitle: '後台原始圖表（已整併至上方分析，保留原始呈現供核對）' },
   '諮詢服務': { order: ['ax:csKudos', 'ax:csKpi', 'ax:csMix', 'ax:csDq'], collapse: [/./], collapseTitle: '後台原始圖表（已整併至上方分析，保留原始呈現供核對）' },
-  '藥事照會介入成效': { order: ['ax:pcKudos', 'ax:pcKpi', 'ax:pcSpc', 'ax:pcFlow', 'ax:pcCause', 'ax:pcInt', 'ax:pcStrat', 'ax:pcDq'], hide: [/./], post: function (box) { if (typeof pcgGroup === 'function') pcgGroup(box); } },
+  '藥事照會介入成效': { order: ['ax:pcDeep', 'ax:pcKpi', 'ax:pcSpc', 'ax:pcFlow', 'ax:pcCause', 'ax:pcInt', 'ax:pcStrat', 'ax:pcDq'], hide: [/./], post: function (box) { if (typeof pcgGroup === 'function') pcgGroup(box); } },
   '連貫照護整合成效': { order: ['ax:ccKudos', 'ax:ccKpi', 'ax:ccSpc', 'ax:ccDeprx', 'ax:ccStrat', 'ax:ccDrp', 'ax:ccVisit', 'ax:ccDq'], collapse: [/./], collapseTitle: '後台原始圖表（與上方分析同一來源，供核對）' },
   'PGY 學員個人成績': {
     order: ['ax:growth', 'ax:epaplan', /^藥事照會紀錄/, /^藥品諮詢紀錄/, 'ax:ilp', 'ax:cbdMatrix', 'ax:feedback', 'ax:morning'],
@@ -7560,19 +7562,6 @@ function kdMount(host, cfg) {
 
 /* ---------- 藥事照會（PCNE 彙總的人員維度） ---------- */
 function kdPcUnits(M, dim, fn) { var out = []; Object.keys(M.idx).forEach(function (ym) { var d = M.idx[ym][dim]; if (!d) return; Object.keys(d).forEach(function (c) { var p = c.split('｜'), u = fn(p[0], p.slice(1).join('｜'), d[c]); if (u) { u.ym = ym; u.who = p[0]; out.push(u); } }); }); return out; }
-function kdPcCfg(M) {
-  var cfg = { id: 'pcKudos', note: '<b>資料</b>：「藥事照會 PCNE 彙總」的照會者（我的姓名）維度；PGY 學員登錄的照會一併納入。' };
-  if (M.mode !== 'full' || !M.dims['人員']) { cfg.err = M.why === REBUILD_TEXT ? REBUILD_TEXT : '深度照護亮點需「藥事照會 PCNE 彙總」分頁（含人員維度，v3.8.0 公式）。' + (M.why ? '目前：' + M.why + '。' : ''); cfg.facets = []; return cfg; }
-  cfg.facets = [
-    { id: 'impl', name: '建議落實到醫囑', crit: '接受且完全執行（PCNE A1.1）比率不低於團隊，期間 ≥3 件', minDen: 3, minNum: 2, why: '分母為已知接受結果的建議', units: kdPcUnits(M, '人員', function (w, c, s) { return { x: s.A['A1.1'] || 0, n: s.G.A1 + s.G.A2 }; }) },
-    { id: 'ref', name: '實證依據', crit: '照會載明參考文獻或臨床指引的比率不低於團隊，期間 ≥3 件', minDen: 3, minNum: 2, units: kdPcUnits(M, '人員×參考', function (w, c, s) { return { x: c === '有' ? s.n : 0, n: s.n }; }) },
-    { id: 'multi', name: '多面向評估', crit: '記錄第二原因或第二項以上介入的比率不低於團隊，期間 ≥3 件', minDen: 3, minNum: 1, units: kdPcUnits(M, '人員×多面向', function (w, c, s) { return { x: c === '有' ? s.n : 0, n: s.n }; }) },
-    { id: 'breadth', name: '問題廣度', crit: '期間內處理 ≥3 種 PCNE 原因面向，且 ≥3 件', kind: 'breadth', minDen: 3, minNum: 3, units: kdPcUnits(M, '人員×原因面向', function (w, c, s) { return c === '（空白）' ? null : { x: 0, n: s.n, cat: c }; }) },
-    { id: 'time', name: '及時紀錄', crit: '7 天內完成登錄的比率不低於團隊，期間 ≥3 件', minDen: 3, minNum: 2, units: kdPcUnits(M, '人員×登錄', function (w, c, s) { return c === '無法判讀' ? null : { x: c === '≤7 天' ? s.n : 0, n: s.n }; }) }
-  ];
-  cfg.team = function (P) { var n = 0, w = {}; Object.keys(P.set).forEach(function (ym) { var d = (M.idx[ym] || {})['人員'] || {}; Object.keys(d).forEach(function (c) { n += d[c].n; if (!KD.BAD.test(c)) w[c] = 1; }); }); return '團隊本期：' + Object.keys(w).length + ' 位同仁共完成 ' + n + ' 筆藥事照會。'; };
-  return cfg;
-}
 
 /* ---------- 連貫照護（照會統整人員彙總） ---------- */
 var KD_CC_T = ['連貫照護人員彙總', '儀表板用_人員'];
@@ -7862,7 +7851,7 @@ function axCsGroup(host, d) {
 /* ---------- 掛載：四個臨床成效儀表板 ---------- */
 (function () {
   var pc = axPcGroup, cc = axCcGroup;
-  axPcGroup = function (host, d) { return pc(host, d).then(function () { var M = PC.M; if (!M) return; return kdMount(host, kdPcCfg(M)); }); };
+  axPcGroup = function (host, d) { return pc(host, d).then(function () { var M = PC.M; if (!M) return; return kdxMount(host, M); }); };
   axCcGroup = function (host, d) {
     var p = kdLoadCube(KD_CC_T, /連貫照護|整合病房/, ['人員', '問題類別', '後續追蹤']).then(function (C) {
       var pk = pcFindKey(); if (!pk) return { C: C };
@@ -10505,11 +10494,11 @@ function axPcnePersonal(host, d) {
         if (kind !== 'spc') window.scrollTo(0, y);
       }
       ORDER.forEach(function (k) { cards[k] = B[k](host); });
-      if (typeof kdPcCfg === 'function' && typeof kdMount === 'function') return kdMount(host, kdPcCfg(M));
+      if (typeof kdxMount === 'function') return kdxMount(host, M);
     });
   };
   AX_PANELS['藥事照會介入成效'] = grp;
-  var L = DASH_LAYOUT['藥事照會介入成效']; if (L) L.order = ['ax:pcKudos', 'ax:pcKpi', 'ax:pcTrend', 'ax:pcSankey', 'ax:pcSpc', 'ax:pcFlow', 'ax:pcCause', 'ax:pcHeat', 'ax:pcInt', 'ax:pcDis', 'ax:pcStrat', 'ax:pcDq'];
+  var L = DASH_LAYOUT['藥事照會介入成效']; if (L) L.order = ['ax:pcDeep', 'ax:pcKpi', 'ax:pcTrend', 'ax:pcSankey', 'ax:pcSpc', 'ax:pcFlow', 'ax:pcCause', 'ax:pcHeat', 'ax:pcInt', 'ax:pcDis', 'ax:pcStrat', 'ax:pcDq'];
   if (typeof QUERY_HIDDEN_PC === 'object') QUERY_HIDDEN_PC['儀表板用_PCNE_人員'] = 1;
   if (typeof QUERY_HIDDEN_KD === 'object') { QUERY_HIDDEN_KD['藥事照會 PCNE 個人彙總'] = 1; QUERY_HIDDEN_KD['儀表板用_PCNE_人員'] = 1; QUERY_HIDDEN_KD['PCNE代碼對照'] = 1; QUERY_HIDDEN_KD['儀表板用_PCNE_公式備份'] = 1; }
 })();
@@ -10768,11 +10757,11 @@ function pcsPrintQuarter(M) {
       ORDER.forEach(function (k) { try { cards[k] = B[k](host); } catch (e) { if (window.console) console.warn('PCNE 卡片 ' + k + ' 失敗', e); } });
       PCG.re = rerender; try { pcgHeader(M); } catch (e) { if (window.console) console.warn('頁首失敗', e); }
       if (M.mode === 'full') { try { mqMount(host, M); } catch (e) { if (window.console) console.warn('每月／每季檢視失敗', e); } }
-      if (typeof kdPcCfg === 'function' && typeof kdMount === 'function') return kdMount(host, kdPcCfg(M));
+      if (typeof kdxMount === 'function') return kdxMount(host, M);
     });
   };
   AX_PANELS['藥事照會介入成效'] = grp;
-  var L = DASH_LAYOUT['藥事照會介入成效']; if (L) L.order = ['ax:pcKudos', 'ax:pcKpi', 'ax:pcSvc', 'ax:pcTrend', 'ax:pcSankey', 'ax:pcRej', 'ax:pcSpc', 'ax:pcFlow', 'ax:pcCause', 'ax:pcHeat', 'ax:pcInt', 'ax:pcDis', 'ax:pcMon', 'ax:pcRev', 'ax:pcStrat', 'ax:pcDq'];
+  var L = DASH_LAYOUT['藥事照會介入成效']; if (L) L.order = ['ax:pcDeep', 'ax:pcKpi', 'ax:pcSvc', 'ax:pcTrend', 'ax:pcSankey', 'ax:pcRej', 'ax:pcSpc', 'ax:pcFlow', 'ax:pcCause', 'ax:pcHeat', 'ax:pcInt', 'ax:pcDis', 'ax:pcMon', 'ax:pcRev', 'ax:pcStrat', 'ax:pcDq'];
 })();
 
 /* ---------- 個人頁：服務線涵蓋、TDM 追蹤、團隊中位數（附加於 PCNE 成長卡） ---------- */
@@ -11868,7 +11857,7 @@ var PCG_GROUPS = [
   ['G3', '服務線', ['pcSvc', 'pcStrat_act', 'pcStrat_drug']],
   ['G4', '疾病', ['pcDis']],
   ['G5', '病房／科別', ['pcUnit']],
-  ['G6', '藥師與學習（不排名）', ['pcKudos', 'pcStrat_ph']],
+  ['G6', '藥師與學習', ['pcDeep', 'pcStrat_ph']],
   ['G7', '資料可信度', ['pcDq', 'pcStrat_ref']]
 ];
 function pcgSumTxt(M, g) {
@@ -13492,6 +13481,7 @@ function hcxMount(box) {
    卡片：標題為問句；固定一張圖或表＋狀態＋「下一步」規則提示＋判讀前提。只提示，不派工、不追蹤、不結案。
    小分母（三頁統一）：0＝—；1–4 只列件數（累積中）；5–19 比率附 95% 信賴區間；≥20 比率。
    評鑑條文：醫院評鑑基準－研修格式 108.11（109 年草案）第 2.5 章；本院現行版本條號【未經查證】。
+   v7.7.0（2026-12-07）：臨床藥學服務「深度照護表現」改版——服務線、疾病線、病房、科別四條線，本期表現突出（件數相對計分前 3 名）與本期表現專精（件數最多 3 項各列最多者）；月頁、季頁、分析檢視共用；刪除原五個比率面向；後台 HcSetup.gs 新增人員×服務線／主要疾病／病房／科別彙總。
    v7.6.0（2026-11-27）：共用圖形元件（子彈、堆疊、啞鈴、漏斗、斜率、信賴區間）與臨床藥學服務三層版型（批次 B、C）。
    v7.5.0（2026-11-27）：全站畫面用語整理（批次 A）——各卡計算說明集中到頁底「怎麼算、有什麼限制」；移除畫面上的施工與免責字樣；代號、統計縮寫、自創詞改為一般用語；「下一步」改「建議處理」，只在有事要做時出現。
    v7.4.9（2026-11-26）：臨床藥學服務季頁加「本季重點」；Q1 改為服務線＋疾病缺口總表並指派由誰補（疾病＝主責病房、服務線＝最常去的前 3 個病房），被指派的可減少病房改為維持；月頁加「本季要補」與進度。
@@ -13503,7 +13493,7 @@ function hcxMount(box) {
    v7.4.1（2026-11-25）：「下一步」提示文字與評鑑條文改讀設定分頁「儀表板下一步規則」「儀表板評鑑條文對應」；
    分頁未開放、讀取失敗或儲存格空白時，一律用本檔內建文字。觸發條件與門檻仍在程式內，改分頁不影響判定。
    ===================================================================== */
-var OP = { ver: '7.6.0', mqFrozen: false };
+var OP = { ver: '7.7.0', mqFrozen: false };
 var OP_CLAUSE = {
   TDM: { no: '2.5.10 符合 1；優良 3', t: '提供療劑監測（TDM）服務；有後續追蹤評估，建議獲醫師接受' },
   DDI: { no: '2.5.10 符合 3', t: '有藥品交互作用評估機制（紀錄、通知、檢討改進、預防）' },
@@ -13977,6 +13967,8 @@ function opMqMonthLayout(box, M, ym, base, RR, GQ) {
     vzBullet(c3.body, GQ.map(function (g) { var n = 0, md = opMed(base.map(function (y) { var t = 0; g.keys.forEach(function (k) { t += mqK(M, [y], k).n; }); return t; })); g.keys.forEach(function (k) { n += mqK(M, [ym], k).n; }); return { name: g.name, v: n, ref: md, st: n >= (md || 0) ? 'ok' : 'gap', right: n + ' 件（中位數 ' + (md === null ? '—' : md) + '）｜' + g.who.join('、'), tip: g.whoTxt }; }), { label: '本季要補的佐證本月件數', rw: 210 });
     mk(c3.sec);
   }
+  /* v7.7.0 深度照護表現（本月） */
+  var kh = axEl('div', ''); kdxCard(kh, M, { yms: [ym], lab: ccYmLab(ym) }); if (kh.firstChild) mk(kh.firstChild);
   /* 第 3 層：其餘卡片收進「詳細資料」 */
   var tail = [m1, m3, m4].concat([].slice.call(box.querySelectorAll(':scope > details.op-fold')).filter(function (d) { return !d.classList.contains('vz-fold'); }));
   vzFoldNodes(box, '詳細資料：資料是否到齊、沒有紀錄的單位、待補結局、場域與星期分布', tail.filter(Boolean));
@@ -14005,12 +13997,108 @@ function opMqQuarterLayout(box, ctx) {
   if (c2) box.insertBefore(cr.sec, c2.nextSibling);
   /* Q5：前後對照加啞鈴圖 */
   if (c5 && ctx.dq && ctx.dq.length) { var b5 = c5.querySelector('.op-b'), o5 = [].slice.call(b5.childNodes), h5 = axEl('div', ''); b5.insertBefore(h5, b5.firstChild); vzDumbbell(h5, ctx.dq.map(function (d) { return { name: d.u + '（' + d.txt.replace(/照護班次|再決定/g, '') + '）', a: ctx.qSum(ctx.pqMs, d.u).n, b: ctx.qSum(ctx.qDone, d.u).n }; }), { aLab: '決議季件數', bLab: '本季件數', label: '上季決議病房前後件數' }); vzFoldNodes(b5, '前後對照明細表', o5); }
+  /* v7.7.0 深度照護表現（本季） */
+  var kq = axEl('div', ''); kdxCard(kq, M, { yms: ctx.qDone, lab: mqQLab(MQ.q) }); if (kq.firstChild) box.insertBefore(kq.firstChild, (c5 && c5.parentNode === box ? c5.nextSibling : null));
   /* 第 3 層：全部佐證卡 */
   var wrap = function (c) { var w = c; while (w.parentNode && w.parentNode !== box && w.parentNode.tagName === 'DETAILS') w = w.parentNode; return w.parentNode === box ? w : c; };
   var heads = [].slice.call(box.querySelectorAll(':scope > h3.op-gh')), all = heads.concat(cards.map(wrap)).filter(function (n, i, a) { return a.indexOf(n) === i; }).sort(function (a, b) { return a.compareDocumentPosition(b) & 2 ? 1 : -1; });
   var oldFold = [].slice.call(box.querySelectorAll(':scope > details.op-fold')).filter(function (d) { return !d.classList.contains('vz-fold'); })[0];
   if (all.length) vzFoldNodes(box, '全部佐證卡（服務線、疾病、高齡；每張可單獨列印）', all, oldFold || null);
 }
+/* =====================================================================
+   v7.7.0｜深度照護表現（臨床藥學服務；2026-12-07 Sean 裁決）
+   本期表現突出：一條線內本期有紀錄的項目 n 項，每項滿分 100/n；該項件數最多者得滿分，
+     其餘依件數比例得分；個人各項加總，取前 3 名（第 3 名同分並列），依分數排序，畫面不顯示分數。
+   本期表現專精：本期件數最多的 3 個項目，各列該項件數最多的同仁（同件數並列）。
+   資料：「藥事照會 PCNE 彙總」人員×臨床藥事服務／人員×主要疾病／人員×病房／人員×科別（HcSetup.gs v7.7.0）。
+   不列入：空白、未填、舊版未收集、主要疾病「不屬於上列疾病」、病房未填或不適用（D4）。
+   ===================================================================== */
+var KDX = { st: null, BADITEM: /^（空白）$|^未填|^舊版未收集|^NONE\s|^不適用/,
+  LINES: [
+    { id: 'svc', name: '服務線', dim: '人員×臨床藥事服務', lab: function (k) { return k; } },
+    { id: 'dis', name: '疾病線', dim: '人員×主要疾病', lab: function (k) { return String(k).replace(/^[A-Z0-9_]+\s+/, ''); } },
+    { id: 'ward', name: '場域線｜病房', dim: '人員×病房', lab: function (k) { return k; } },
+    { id: 'dept', name: '場域線｜科別', dim: '人員×科別', lab: function (k) { return k; } }
+  ] };
+/* 純計算：C = { item: { who: n } } → { n, N, people, top:[who], spec:[{item, n, who:[...]}] } */
+function kdxScore(C) {
+  var items = Object.keys(C).filter(function (it) { return Object.keys(C[it]).some(function (w) { return C[it][w] > 0; }); });
+  var n = items.length, sc = {}, tot = {}, N = 0;
+  items.forEach(function (it) {
+    var row = C[it], mx = 0; Object.keys(row).forEach(function (w) { if (row[w] > mx) mx = row[w]; });
+    Object.keys(row).forEach(function (w) { var c = row[w]; if (!(c > 0)) return; sc[w] = (sc[w] || 0) + 100 / n * c / mx; tot[it] = (tot[it] || 0) + c; N += c; });
+  });
+  var people = Object.keys(sc).sort(function (a, b) { return sc[b] - sc[a] || a.localeCompare(b, 'zh-Hant-TW-u-co-stroke'); });
+  var cut = people.length > 3 ? sc[people[2]] : -1, top = people.filter(function (w, i) { return i < 3 || Math.abs(sc[w] - cut) < 1e-9; });
+  var its = items.slice().sort(function (a, b) { return tot[b] - tot[a] || a.localeCompare(b, 'zh-Hant-TW'); });
+  var icut = its.length > 3 ? tot[its[2]] : -1, spec = its.filter(function (it, i) { return i < 3 || tot[it] === icut; }).map(function (it) {
+    var row = C[it], mx = 0; Object.keys(row).forEach(function (w) { if (row[w] > mx) mx = row[w]; });
+    return { item: it, n: tot[it], who: Object.keys(row).filter(function (w) { return row[w] === mx && mx > 0; }).sort(function (a, b) { return a.localeCompare(b, 'zh-Hant-TW-u-co-stroke'); }) };
+  });
+  return { n: n, N: N, people: people.length, top: top, spec: spec };
+}
+function kdxCube(M, dim, yms) {
+  var C = {};
+  yms.forEach(function (ym) {
+    var d = ((M.idx || {})[ym] || {})[dim]; if (!d) return;
+    Object.keys(d).forEach(function (k) {
+      var i = k.indexOf('｜'); if (i < 0) return; var w = k.slice(0, i), it = k.slice(i + 1);
+      if (!w || KD.BAD.test(w) || /^（空白）$/.test(w) || !it || KDX.BADITEM.test(it)) return;
+      var v = d[k] && d[k].n || 0; if (!v) return; (C[it] = C[it] || {})[w] = (C[it][w] || 0) + v;
+    });
+  });
+  return C;
+}
+function kdxHas(M) { return !!(M && M.dims && KDX.LINES.some(function (L) { return M.dims[L.dim]; })); }
+function kdxNames(box, names, opt, cls) {
+  var me = kdName((S.user && (S.user.display_name || S.user.name)) || '');
+  if (opt.configured && !opt.ok) { box.appendChild(axEl('span', 'kd-chip anon ' + cls, names.length + ' 位同仁')); return; }
+  var hid = 0;
+  names.forEach(function (w) { if (opt.set[w] || opt.set[kdName(w)]) { hid++; return; } var mine = me && kdName(w) === me; var c = axEl('span', 'kd-chip ' + cls + (mine ? ' me' : ''), kdName(w) + (mine ? '（您）' : '')); c.title = w; box.appendChild(c); });
+  if (hid) box.appendChild(axEl('span', 'kd-chip anon ' + cls, hid + ' 位同仁（不具名）'));
+}
+/* o：{ yms:[...], lab, sel:true（分析檢視才有期間選單）, redo } */
+function kdxCard(host, M, o) {
+  var sec = axEl('section', 'chart ax-card kd-card kdx-card'); sec.dataset.ax = 'pcDeep'; host.appendChild(sec);
+  ccSecHead(sec, '深度照護表現｜' + o.lab, '依服務線、疾病、病房與科別，列出本期投入最多的同仁',
+    '<b>本期表現突出</b>：同一條線內，本期有紀錄的項目共 n 項，每項滿分 100÷n 分；該項件數最多的同仁得滿分，其他同仁依件數比例得分。各項得分加總後取前 3 名（第 3 名同分者一併列出），依分數高低排列，畫面不顯示分數。<br><b>本期表現專精</b>：本期件數最多的 3 個項目，各列出該項件數最多的同仁（同件數並列）。<br><b>不列入</b>：未填項目、主要疾病「不屬於上列疾病」、未填病房碼與門急診。<br><b>限制</b>：以件數計分，排班多、負責病房多的同仁較容易列入；只有 1 件的項目也算一項，填那 1 件的同仁可得該項滿分。月份件數少，名單變動較大。');
+  if (!kdxHas(M)) { sec.classList.add('kd-off'); sec.appendChild(axEl('p', 'pc-basic', '需要「藥事照會 PCNE 彙總」的人員×服務線、疾病、病房、科別資料；後台重新彙總後自動顯示。')); return Promise.resolve(sec); }
+  if (o.sel && o.redo) {
+    var st = KDX.st, tb = axEl('div', 'cc-toolbar');
+    tb.appendChild(pcSel('期間單位', [['M', '月'], ['Q', '季']], st.per, function (v) { st.per = v; st.off = 1; o.redo(); }));
+    var offs = []; for (var i = 0; i < 13; i++) offs.push([i, kdPer(st.per, i).lab + (i === 0 ? '（進行中）' : '')]);
+    tb.appendChild(pcSel('期間', offs, st.off, function (v) { st.off = +v; o.redo(); })); sec.appendChild(tb);
+  }
+  var grid = axEl('div', 'kd-grid'); sec.appendChild(grid);
+  return Promise.resolve(kdOptOut()).then(function (opt) {
+    var all = {}, cnt = 0;
+    KDX.LINES.forEach(function (L) {
+      if (!M.dims[L.dim]) return; var R = kdxScore(kdxCube(M, L.dim, o.yms));
+      var t = axEl('article', 'kd-tile'); t.appendChild(axEl('h4', '', L.name));
+      if (!R.n) { t.appendChild(axEl('p', 'ax-muted', '本期沒有紀錄。')); grid.appendChild(t); return; }
+      var b1 = axEl('div', 'kd-row'); b1.appendChild(axEl('span', 'kd-lab', '本期表現突出')); var c1 = axEl('div', 'kd-chips'); kdxNames(c1, R.top, opt, 'hl'); b1.appendChild(c1); t.appendChild(b1);
+      var b2 = axEl('div', 'kd-row'); b2.appendChild(axEl('span', 'kd-lab', '本期表現專精')); var ul = axEl('ul', 'kdx-spec');
+      R.spec.forEach(function (s) { var li = axEl('li', ''); li.appendChild(axEl('span', 'kdx-it', L.lab(s.item))); var cc = axEl('span', 'kd-chips'); kdxNames(cc, s.who, opt, 'up'); li.appendChild(cc); ul.appendChild(li); });
+      b2.appendChild(ul); t.appendChild(b2);
+      t.appendChild(axEl('small', 'kd-teamv', '本期 ' + R.n + ' 項、' + R.N + ' 件、' + R.people + ' 位同仁'));
+      grid.appendChild(t); cnt++;
+    });
+    var tot = 0, ppl = {}; o.yms.forEach(function (ym) { var d = ((M.idx || {})[ym] || {})['人員'] || {}; Object.keys(d).forEach(function (w) { tot += d[w].n; if (!KD.BAD.test(w) && w !== '（空白）') ppl[w] = 1; }); });
+    sec.insertBefore(axEl('p', 'kd-team', '本期 ' + Object.keys(ppl).length + ' 位同仁共完成 ' + tot + ' 筆藥事照會。'), grid);
+    if (!cnt) grid.appendChild(axEl('div', 'state', '這個期間沒有可計算的紀錄。'));
+    if (opt.configured && !opt.ok) sec.appendChild(axEl('p', 'pc-basic', '「肯定顯示設定」讀取失敗，本期名單暫以人數呈現。'));
+    return sec;
+  });
+}
+/* 分析檢視（G6）用：自帶期間選單，預設最近一個已結束且有紀錄的季 */
+function kdxMount(host, M) {
+  if (!KDX.st) { KDX.st = { per: 'Q', off: 1 }; for (var o0 = 1; o0 <= 8; o0++) { var P0 = kdPer('Q', o0); if (KDX.LINES.some(function (L) { return M.dims[L.dim] && kdxScore(kdxCube(M, L.dim, P0.months)).n; })) { KDX.st.off = o0; break; } } }
+  var holder = { el: null }, mk = function (h) { var P = kdPer(KDX.st.per, KDX.st.off); return kdxCard(h, M, { yms: P.months, lab: P.lab + (P.partial ? '（進行中）' : ''), sel: true, redo: redo }); };
+  function redo() { var old = holder.el; if (!old || !old.parentNode) return; var tmp = axEl('div', ''); old.parentNode.insertBefore(tmp, old); var y = window.pageYOffset || 0; mk(tmp).then(function () { var el = tmp.firstChild; if (el) { axSwapCard(old, el); holder.el = el; } tmp.remove(); window.scrollTo(0, y); }); }
+  var tmp0 = axEl('div', ''); host.appendChild(tmp0);
+  return mk(tmp0).then(function () { holder.el = tmp0.firstChild; host.replaceChild(holder.el, tmp0); return holder.el; });
+}
+
 function opMqMonth(box, M0) {
   var M = M0, k = 'all:全院', MS = mqMonths(M0), done = MS.done, ym = MQ.ym, base = mqBack(ym, 12).filter(function (y) { return done.indexOf(y) >= 0; }), hl = [];
   var hlHost = axEl('div', 'op-hlhost'); box.appendChild(hlHost);
