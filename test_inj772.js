@@ -9,7 +9,7 @@
 var HCD = { T: ['全人用藥教育本站彙總', '儀表板用_全人用藥教育'], SRC: /LINE@教學資源|1110607/, P: null,
   LINES: [
     { name: '疾病', dim: '人員×面向', ok: function (k) { return HC_DIS.indexOf(k) >= 0 || HC_DIS.some(function (c) { return HC_PACKNAME[c] === k; }); }, lab: function (k) { return HC_PACKNAME[k] || k; } },
-    { name: '病房', dim: '人員×病房', ok: function (k) { return !/^(未填|不適用|（空白）)/.test(k); }, lab: function (k) { return k; } },
+    { name: '病房', dim: '人員×病房', ok: function (k) { return /^(\d{1,2}[A-Z]{0,2}\d?|[A-Z]{0,2}ICU\d?|RCC|ER)$/i.test(k); }, lab: function (k) { return k; }, none: '本期沒有病房碼（照護平台病房欄目前填的是科別名稱）。' }, /* 2026-12-07 Sean：病房只接受病房碼格式 */
     { name: '科別', dim: '人員×科別', ok: function (k) { return !/^(未填|不適用|（空白）)/.test(k); }, lab: function (k) { return k; } },
     { name: '裝置技巧', dim: '人員×裝置', ok: function () { return true; }, lab: function (k) { return k; } }
   ] };
@@ -34,7 +34,7 @@ function hcdSum(M, yms, dim, key, f) { var t = 0; yms.forEach(function (ym) { va
 function hcdCard(view, yms, lab) {
   var sec = axEl('section', 'chart ax-card kd-card kdx-card'); sec.dataset.ax = 'hcDeep'; view.appendChild(sec);
   ccSecHead(sec, '深度照護表現｜' + lab, '依疾病、病房、科別與裝置技巧，列出本期投入最多的同仁',
-    '<b>本期表現突出</b>：同一組內，本期有紀錄的項目共 n 項，每項滿分 100÷n 分；該項加權件數最多的同仁得滿分，其他同仁依比例得分。各項得分加總後取前 3 名（第 3 名同分者一併列出），依分數高低排列，畫面不顯示分數。<br><b>本期表現專精</b>：本期加權件數最多的 3 個項目，各列出該項最多的同仁（同數並列）。<br><b>加權件數</b>：面向評估、藥師查核、教回逐項三項都完成算 2 件；完成一或兩項算 1 件；三項都沒有不計。<br><b>項目</b>：疾病只列疾病面向（特殊製劑、用藥指導未分面向等橫向模組不列）；裝置技巧＝紀錄的藥品對到「裝置品項屬性」的型號。<br><b>資料</b>：本站後台由照護平台「照護紀錄」去識別彙總，每日更新；與照護平台月報定義不同，數字可能不一致。<br><b>限制</b>：以件數計分，排班多的同仁較容易列入；只有 1 件的項目也算一項。面向評估與藥師查核自 2026-12-04 起才有資料，之前的紀錄最多算 1 件。');
+    '<b>本期表現突出</b>：同一組內，本期有紀錄的項目共 n 項，每項滿分 100÷n 分；該項加權件數最多的同仁得滿分，其他同仁依比例得分。各項得分加總後取前 3 名（第 3 名同分者一併列出），依分數高低排列，畫面不顯示分數。<br><b>本期表現專精</b>：本期加權件數最多的 3 個項目，各列出該項最多的同仁（同數並列）。<br><b>加權件數</b>：面向評估、藥師查核、教回三項都完成算 2 件；完成一或兩項算 1 件；三項都沒有不計。教回完成＝教回逐項有答對、部分答對或答錯的紀錄，或教回結果為完全或部分理解。<br><b>病房</b>：只採病房碼（如 7B、ICU）。<br><b>項目</b>：疾病只列疾病面向（特殊製劑、用藥指導未分面向等橫向模組不列）；裝置技巧＝紀錄的藥品對到「裝置品項屬性」的型號。<br><b>資料</b>：本站後台由照護平台「照護紀錄」去識別彙總，每日更新；與照護平台月報定義不同，數字可能不一致。<br><b>限制</b>：以件數計分，排班多的同仁較容易列入；只有 1 件的項目也算一項。面向評估與藥師查核自 2026-12-04 起才有資料，之前的紀錄最多算 1 件。');
   var grid = axEl('div', 'kd-grid'); sec.appendChild(grid); grid.appendChild(axEl('div', 'state', '載入中…'));
   Promise.all([hcdLoad(), kdOptOut()]).then(function (r) {
     var M = r[0], opt = r[1]; grid.innerHTML = '';
@@ -44,7 +44,7 @@ function hcdCard(view, yms, lab) {
     var cnt = 0;
     HCD.LINES.forEach(function (L) {
       var R = kdxScore(hcdCube(M, L, yms)), t = axEl('article', 'kd-tile'); t.appendChild(axEl('h4', '', L.name));
-      if (!R.n) { t.appendChild(axEl('p', 'ax-muted', '本期沒有可計分的紀錄。')); grid.appendChild(t); return; }
+      if (!R.n) { t.appendChild(axEl('p', 'ax-muted', L.none || '本期沒有可計分的紀錄。')); grid.appendChild(t); return; }
       var b1 = axEl('div', 'kd-row'); b1.appendChild(axEl('span', 'kd-lab', '本期表現突出')); var c1 = axEl('div', 'kd-chips'); kdxNames(c1, R.top, opt, 'hl'); b1.appendChild(c1); t.appendChild(b1);
       var b2 = axEl('div', 'kd-row'); b2.appendChild(axEl('span', 'kd-lab', '本期表現專精')); var ul = axEl('ul', 'kdx-spec');
       R.spec.forEach(function (s) { var li = axEl('li', ''); li.appendChild(axEl('span', 'kdx-it', L.lab(s.item))); var cc = axEl('span', 'kd-chips'); kdxNames(cc, s.who, opt, 'up'); li.appendChild(cc); ul.appendChild(li); });
