@@ -1508,7 +1508,7 @@ var IN_APP = (function () {
   return /\bLine\/|FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|KAKAOTALK|; wv\)/i.test(ua);
 })();
 var IN_APP_MSG = '目前在 App 內建瀏覽器中開啟，Google 不允許在此登入。請點右上角「⋯」或分享選單，選擇「以瀏覽器開啟」（iPhone 用 Safari、Android 用 Chrome）後再登入。';
-var APP_VERSION = '7.7.2';
+var APP_VERSION = '7.7.3';
 var $ = function (id) { return document.getElementById(id); };
 var S = {
   session: null, user: null, catalog: null, data: {}, loadingKeys: {}, failedKeys: {},
@@ -13541,6 +13541,7 @@ function hcxMount(box) {
    卡片：標題為問句；固定一張圖或表＋狀態＋「下一步」規則提示＋判讀前提。只提示，不派工、不追蹤、不結案。
    小分母（三頁統一）：0＝—；1–4 只列件數（累積中）；5–19 比率附 95% 信賴區間；≥20 比率。
    評鑑條文：醫院評鑑基準－研修格式 108.11（109 年草案）第 2.5 章；本院現行版本條號【未經查證】。
+   v7.7.3（2026-12-07）：臨床藥學服務缺口排序改依缺口比例（1−本季件數÷前 4 季中位數），服務線與疾病分開排；季頁缺口圖、月頁本季要補、本季重點共用。
    v7.7.2（2026-12-07）：全人用藥教育月頁、季頁新增「深度照護表現」（疾病、病房、科別、裝置技巧；加權件數）；資料改讀本站後台自行彙總「全人用藥教育本站彙總」。
    v7.7.1（2026-12-07）：病房四格圖橫軸自最少月數前 1 個月起畫、右側留白加大、同欄標籤自動錯開（原本點擠在右側、標籤被截）。
    v7.7.0（2026-12-07）：臨床藥學服務「深度照護表現」改版——服務線、疾病線、病房、科別四條線，本期表現突出（件數相對計分前 3 名）與本期表現專精（件數最多 3 項各列最多者）；月頁、季頁、分析檢視共用；刪除原五個比率面向；後台 HcSetup.gs 新增人員×服務線／主要疾病／病房／科別彙總。
@@ -13555,7 +13556,7 @@ function hcxMount(box) {
    v7.4.1（2026-11-25）：「下一步」提示文字與評鑑條文改讀設定分頁「儀表板下一步規則」「儀表板評鑑條文對應」；
    分頁未開放、讀取失敗或儲存格空白時，一律用本檔內建文字。觸發條件與門檻仍在程式內，改分頁不影響判定。
    ===================================================================== */
-var OP = { ver: '7.7.2', mqFrozen: false };
+var OP = { ver: '7.7.3', mqFrozen: false };
 var OP_CLAUSE = {
   TDM: { no: '2.5.10 符合 1；優良 3', t: '提供療劑監測（TDM）服務；有後續追蹤評估，建議獲醫師接受' },
   DDI: { no: '2.5.10 符合 3', t: '有藥品交互作用評估機制（紀錄、通知、檢討改進、預防）' },
@@ -13902,7 +13903,10 @@ function opMqGapRows(M, q, R) {
   var f3 = R ? R.f3 : [], rows = opMqSvcCards(M, q).map(function (d) { return { kind: '服務線', name: d.name, key: 'svc:' + d.c, keys: ['svc:' + d.c], st: d.st, why: d.why, n: d.n, med: d.med, who: f3.slice(), whoTxt: f3.length ? '最常去的 ' + f3.join('、') + '（班次內補做）' : '—' }; });
   opMqDisCards(M, q).forEach(function (d) { var s = opMqCardSt(M, q, ['dis:' + d.c, 'co:' + d.c]); rows.push({ kind: '疾病', name: d.name, keys: ['dis:' + d.c, 'co:' + d.c], st: (d.resp.st === 'few' && d.st !== 'gap') || (!d.n && !s.med) ? 'few' : d.st, why: d.why, n: d.n, med: s.med, who: d.resp.wards.slice(), whoTxt: d.resp.st === 'ok' ? '主責 ' + d.resp.txt : d.resp.st === 'spread' ? '全院共同（' + d.resp.txt.replace(/^分散，全院共同/, '').replace(/^（|）$/g, '') + '）' : '件數不足，不指派' }); });
   var o = { gap: 0, weak: 1, ok: 2, few: 3 };
-  return rows.sort(function (a, b) { return o[a.st] - o[b.st] || (a.who.length ? 0 : 1) - (b.who.length ? 0 : 1) || (a.kind === b.kind ? 0 : a.kind === '服務線' ? -1 : 1) || b.n - a.n; });
+  /* v7.7.3（2026-12-07 Sean）：組內依缺口比例排序——缺口比例＝1−本季件數÷前 4 季中位數，大者在前；同比例時中位數大者在前；無基線排該組最後。服務線與疾病分開排（服務線在前）；指派與否不影響順序 */
+  rows.forEach(function (r) { r.short = r.med > 0 ? 1 - r.n / r.med : null; });
+  var sv = function (r) { return r.short === null ? -1e9 : r.short; };
+  return rows.sort(function (a, b) { return o[a.st] - o[b.st] || (a.kind === b.kind ? 0 : a.kind === '服務線' ? -1 : 1) || sv(b) - sv(a) || (b.med || 0) - (a.med || 0); });
 }
 /* ---------- v7.6.0 共用圖形元件（SVG）：子彈、堆疊、啞鈴、漏斗、斜率、信賴區間 ----------
  * 色彩全站固定：橘＝要處理、藍＝可調出或較低、灰＝維持或參考、紅框＝病人安全；不只靠顏色，同時有文字。 */
@@ -14045,9 +14049,9 @@ function opMqQuarterLayout(box, ctx) {
   if (c1) {
     var b = c1.querySelector('.op-b'), old = [].slice.call(b.childNodes);
     var ST = { gap: '缺口', weak: '偏弱', ok: '正常', few: '件數不足' };
-    b.insertBefore(axEl('p', 'vz-lead', '條＝本季件數；直線＝前 4 季中位數；橘＝缺口、黃＝偏弱。點一條可展開那張佐證卡。'), b.firstChild);
+    b.insertBefore(axEl('p', 'vz-lead', '條＝本季件數；直線＝前 4 季中位數；橘＝缺口、黃＝偏弱。同組內依「比前 4 季中位數少了幾成」排序，服務線與疾病分開排。點一條可展開那張佐證卡。'), b.firstChild);
     var host = axEl('div', ''); b.insertBefore(host, b.childNodes[1]);
-    vzBullet(host, ctx.GR.map(function (g) { return { name: g.name, v: g.n, ref: g.med, st: g.st, right: g.n + ' 件｜' + ST[g.st] + (g.who.length && (g.st === 'gap' || g.st === 'weak') ? '｜' + g.who.join('、') : ''), tip: g.kind + '｜' + ST[g.st] + (g.why ? '：' + g.why : '') + '｜由誰補：' + g.whoTxt, onClick: openCard }; }), { label: '各佐證卡本季件數與基準', rw: 200, lw: 160 });
+    vzBullet(host, ctx.GR.map(function (g) { return { name: g.name, v: g.n, ref: g.med, st: g.st, right: g.n + ' 件｜' + ST[g.st] + ((g.st === 'gap' || g.st === 'weak') ? (g.short === null ? '｜無基線' : g.short > 0 ? '｜少 ' + Math.round(g.short * 100) + '%' : '') : '') + (g.who.length && (g.st === 'gap' || g.st === 'weak') ? '｜' + g.who.join('、') : ''), tip: g.kind + '｜' + ST[g.st] + (g.why ? '：' + g.why : '') + '｜由誰補：' + g.whoTxt, onClick: openCard }; }), { label: '各佐證卡本季件數與基準', rw: 200, lw: 160 });
     vzFoldNodes(b, '缺口明細表', old);
   }
   /* Q2：各組明細表收進摺疊 */
