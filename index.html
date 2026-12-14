@@ -1508,7 +1508,7 @@ var IN_APP = (function () {
   return /\bLine\/|FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|KAKAOTALK|; wv\)/i.test(ua);
 })();
 var IN_APP_MSG = '目前在 App 內建瀏覽器中開啟，Google 不允許在此登入。請點右上角「⋯」或分享選單，選擇「以瀏覽器開啟」（iPhone 用 Safari、Android 用 Chrome）後再登入。';
-var APP_VERSION = '7.8.0';
+var APP_VERSION = '7.9.0';
 var $ = function (id) { return document.getElementById(id); };
 var S = {
   session: null, user: null, catalog: null, data: {}, loadingKeys: {}, failedKeys: {},
@@ -9893,7 +9893,7 @@ function hcParse(mon, def, per) {
   if (I.ym < 0 || I.pk < 0 || I.code < 0 || I.num < 0 || I.den < 0) throw { message: '「照護面向月報」欄位與規格不符（需年月、面向代碼、指標代碼、分子、分母）' };
   var M = {}, names = {}, yms = {}, last = '', inames = {};
   mon.rows.forEach(function (r) {
-    var ym = String(r[I.ym] || '').trim(); if (!/^\d{4}-\d{2}$/.test(ym)) return;
+    var ym = String(r[I.ym] || '').trim(); if (ym === '核對' && String(r[I.dim] || '').trim() === '兩站核對') { var cp = String(r[I.key] || '').split('｜'); M.check = { state: cp[0], mine: (cp[1] || '').replace(/^桃e /, ''), twin: (cp[2] || '').replace(/^平台 /, '') }; return; } if (!/^\d{4}-\d{2}$/.test(ym)) return;
     var pk = String(r[I.pk] || '').trim(), code = String(r[I.code] || '').trim(); if (!pk || !code) return;
     /* v5.0（照護平台 v2.8 R4）：月報按病人來源切片；只讀所選來源（預設 ALL），避免重複加總 */
     if (I.src >= 0) { var hcs = typeof HC === 'object' ? HC : { st: {}, srcSeen: {} }, sv = String(r[I.src] || '').trim() || 'ALL'; if (sv !== 'ALL') hcs.srcSeen[sv] = 1; if (sv !== (hcs.st.src || 'ALL')) return; }
@@ -13541,6 +13541,7 @@ function hcxMount(box) {
    卡片：標題為問句；固定一張圖或表＋狀態＋「下一步」規則提示＋判讀前提。只提示，不派工、不追蹤、不結案。
    小分母（三頁統一）：0＝—；1–4 只列件數（累積中）；5–19 比率附 95% 信賴區間；≥20 比率。
    評鑑條文：醫院評鑑基準－研修格式 108.11（109 年草案）第 2.5 章；本院現行版本條號【未經查證】。
+   v7.9.0（2026-12-14）：照護平台 v5.5 D-12——評鑑主題卡重新對位（與照護平台同一份對照）、頁首「完整紀錄率」改「首次教回聽懂率」、資料品質列加缺年齡／門診缺科別／完整照護占比、兩站核對警示；彙總核心改為與照護平台共用之 HceCore v2.1。
    v7.8.0（2026-12-08）：全人用藥教育頁改版（施工計畫 H2b–H2g）——只讀本站彙總（不再讀照護平台月報、移除核對碼）；頁首四數字＋資料品質列；月：要處理的事、照護流程、待辦存量、查核缺口、人次管制圖（依平台階段）、面向對目標、深度照護表現；季：本季重點、評鑑主題佐證、疾病熱圖、教回與裝置、連貫照護、多重用藥與高齡、場域、橫向服務；分析：長期趨勢、熱圖、完整指標表；小分母全頁 5／20；PGY 證據卡 EPA 例數改讀本站彙總人員層。
    v7.7.3（2026-12-07）：臨床藥學服務缺口排序改依缺口比例（1−本季件數÷前 4 季中位數），服務線與疾病分開排；季頁缺口圖、月頁本季要補、本季重點共用。
    v7.7.2（2026-12-07）：全人用藥教育月頁、季頁新增「深度照護表現」（疾病、病房、科別、裝置技巧；加權件數）；資料改讀本站後台自行彙總「全人用藥教育本站彙總」。
@@ -14788,14 +14789,16 @@ function opHcQuarter(view) {
    小分母（全頁一致）：0＝—；1–4 只列件數；5–19 比率附 95% 信賴區間；≥20 比率。
    ===================================================================== */
 var HCF = { view: 'month', ym: null, q: null, win: 6, M: null, T: null, dash: null, FROM: '2026-12', NEW: '2026-11', NM: '1900-01' };
-var HCF_THEMES = [
-  ['交付前主動指導並確認瞭解', [['E-14', '新藥或調整藥品六要素完整說明率'], ['E-04', '教回逐項首次答對率']]],
-  ['修正不當用藥行為並留紀錄', [['E-06', '新發現用藥問題（件）'], ['E-08', '問題確認解決率']]],
-  ['後續追蹤評估與統計檢討改善', [['E-09', '追蹤到期完成率'], ['E-02', '完整紀錄率（面向評估＋藥師查核＋教回）']]],
-  ['多重用藥加強溝通', [['E-12M', '多重用藥病人有加強溝通的比例'], ['E-12P', '列印用藥清單（件）']]],
-  ['長期用藥監測', [['E-13', '重複用藥與交互作用查核執行率'], ['E-03', '藥師查核缺口率（越低越好）']]],
-  ['多元諮詢管道', [['E-15', '病人來源組成']]]
+var HCF_THEMES = [ // v7.9.0（照護平台 v5.5 D-12）：依病人用藥教育評鑑要求重新對位，與照護平台儀表板同一份對照
+  ['交付前主動指導並確認瞭解', [['E-04Q', '首次教回聽懂率（整筆，快速＋完整）'], ['E-04', '教回逐項首次答對率（完整照護）'], ['E-14Q', '新藥指導（件）'], ['E-14N', '新藥／調整六要素完整說明（件）']]],
+  ['修正不當用藥行為並留紀錄', [['E-06', '新發現用藥問題（件）'], ['B2', '不當用藥行為發現率'], ['B3', '介入接受率'], ['E-08', '問題確認解決率']]],
+  ['後續追蹤評估與統計檢討改善', [['E-09', '追蹤到期完成率'], ['F3', '電話追蹤 7 日內完成率'], ['E-24', '自動追蹤觸發（件）']]],
+  ['多重用藥加強溝通', [['E-12M', '多重用藥病人加強溝通率（完整照護）'], ['M2', '多重用藥者首次聽懂率'], ['E-12P', '列印用藥清單（件）']]],
+  ['長期用藥監測', [['E-13N', '重複用藥／交互作用查核（件）'], ['E-13F', '查有重複或交互作用（件）'], ['E-23', '快速記錄調劑時核對重複用藥記錄率（選填）']]],
+  ['多元諮詢管道', [['E-15', '病人來源組成'], ['E-22', '情境組成']]]
 ];
+var HCF_SCN = { COUNTER: '發藥窗口', BED: '病房給藥', CONSULT: '諮詢室', TEL: '電話' };
+var HCF_TRIG = { TB: '教回未過', BEH: '用藥行為', ISS: '發現問題', HA: '高警訊', AP_OAC: '抗栓併用', DEV: '裝置未過', '無觸發': '無觸發' };
 var HCF_RES = [['KEEP', '仍存在（續留）', '#a0aec0'], ['RESOLVED', '已解決', '#38a169'], ['REFERRED', '已轉介', '#3182ce'], ['DECLINED', '病人拒絕', '#d69e2e'], ['NOTPROB', '確認非問題', '#cbd5e0'], ['SKIP', '本次未處理', '#dd6b20']];
 var HCF_SKIP = { TIME: '時間不足', ABSENT: '病人不在或無法溝通', NOTREL: '與本次主題無關', OTHER: '他人處理中' };
 var HCF_PSRC = { RF: '急症紅旗', TB: '教回', DEV: '裝置操作', BEH: '用藥行為', DRP: '發現問題', SCR: '全人快篩', L0: '藥師查核', L1: '問病人', FU: '追蹤未解決', MAN: '藥師手寫', DRUG: '藥品', CHK: '重複或交互', SAFE: '安全項', CON: '用藥顧慮', VAC: '疫苗' };
@@ -14828,8 +14831,8 @@ function hfHeader(yms, lab) {
   };
   var vol = hfV(M, yms, '指標', 'E-01');
   tile('指導人次', vol, lab + '｜同病人同日計 1', last12.map(function (y) { return hfV(M, [y], '指標', 'E-01').x; }), true);
-  var e2 = hfV(M, yms.filter(function (y) { return y >= HCF.FROM; }), '指標', 'E-02');
-  tile('完整紀錄率', e2, e2.n ? (e2.n < 5 ? '未滿 5 筆不算比率｜' : e2.x + '／' + e2.n + ' 筆｜') + '面向評估＋藥師查核＋教回' : '2026 年 12 月起才有此紀錄');
+  var e4q = hfV(M, yms, '指標', 'E-04Q');
+  tile('首次教回聽懂率', e4q, e4q.n ? (e4q.n < 5 ? '未滿 5 筆不算比率｜' : e4q.x + '／' + e4q.n + ' 筆｜') + '整筆首次教回，快速＋完整照護' : '照護平台 v5.5 彙總後才有');
   var e8 = hfV(M, yms, '指標', 'E-08');
   tile('問題確認解決率', e8, e8.n ? (e8.n < 5 ? '未滿 5 件不算比率｜' : e8.x + '／' + e8.n + '｜') + '已解決÷（關閉＋未結滿 30 天）' : '本期沒有關閉或久未結的問題');
   var e9 = hfV(M, yms, '指標', 'E-09');
@@ -14839,21 +14842,20 @@ function hfHeader(yms, lab) {
 function hfQuality(host, yms) {
   var M = HCF.M, q = hfSub(M, yms, '指標×可信度', 'E-20｜'), box = axEl('div', 'hcf-dq');
   box.appendChild(axEl('b', '', '資料品質'));
-  [['LATE', '事後補登', 0.3], ['ONE', '教回一鍵', null], ['SAME', '安全項沿用', null], ['QUICK', '快速記錄', null], ['NOWARD', '住院未填病房', 0.2]].forEach(function (z) {
+  [['LATE', '事後補登', 0.3], ['ONE', '教回一鍵', null], ['SAME', '安全項沿用', null], ['QUICK', '快速記錄', null], ['NOWARD', '住院未填病房', 0.2], ['NOAGE', '缺年齡', 0.2], ['NODEPT', '門診缺科別', 0.2]].forEach(function (z) {
     var o = q[z[0]] || { x: 0, n: 0 }, s = axEl('span', 'hcf-dqi' + (z[2] !== null && o.n >= 20 && o.x / o.n > z[2] ? ' warn' : ''));
     s.appendChild(axEl('small', '', z[1])); s.appendChild(axEl('em', '', hfVal(o))); s.title = z[1] + '：' + o.x + '／' + o.n; box.appendChild(s);
   });
+  var f25 = hfV(M, yms, '指標', 'E-25'); if (f25.n) { var s25 = axEl('span', 'hcf-dqi'); s25.appendChild(axEl('small', '', '完整照護')); s25.appendChild(axEl('em', '', hfVal(f25))); s25.title = '完整照護：' + f25.x + '／' + f25.n; box.appendChild(s25); }
+  var tw = (M.check || {}); if (tw.state && tw.state !== '一致') { var sw = axEl('span', 'hcf-dqi warn'); sw.appendChild(axEl('small', '', '兩站核對')); sw.appendChild(axEl('em', '', tw.state)); sw.title = '桃e ' + (tw.mine || '') + '｜照護平台 ' + (tw.twin || ''); box.appendChild(sw); }
   host.appendChild(box); return q;
 }
 
 /* ---------- 系統建議（04 表規則；只提示，不指派） ---------- */
 function hfRulesMonth(ym) {
   var M = HCF.M, out = [], add = function (lv, what, next) { out.push({ lv: lv, what: what, next: next }); };
-  var e2 = hfV(M, [ym], '指標', 'E-02');
-  if (ym >= HCF.FROM && e2.n >= 20 && e2.x / e2.n < 0.5) {
-    var c = [['E-02a', '面向評估'], ['E-02b', '藥師查核'], ['E-02c', '教回']].map(function (z) { var o = hfV(M, [ym], '指標', z[0]); return { t: z[1], p: o.n ? o.x / o.n : 1 }; }).sort(function (a, b) { return a.p - b.p; })[0];
-    add(2, '完整紀錄 ' + e2.x + '／' + e2.n + '，不到一半', '最常缺的是「' + c.t + '」，本月衛教時優先補做');
-  }
+  var e4q = hfV(M, [ym], '指標', 'E-04Q');
+  if (e4q.n >= 20 && e4q.x / e4q.n < 0.7) add(2, '首次教回聽懂 ' + e4q.x + '／' + e4q.n + '，低於七成', '本月衛教加強教回，必要時改用完整照護逐項教回');
   var nm = hfNames(M).L0, g = hfSub(M, [ym], '指標×查核', 'E-03｜');
   Object.keys(g).filter(function (k) { return g[k].x >= 5 && g[k].x / g[k].n >= 0.2; }).sort(function (a, b) { return g[b].x - g[a].x; }).slice(0, 1).forEach(function (k) { add(2, '「' + hfShort(nm[k] || k, 30) + '」缺口 ' + g[k].x + '／' + g[k].n, '本月衛教優先確認此項'); });
   var S = hfSnap(M); if (S.ym) { var un = S.g('07｜未結'), lg = S.g('07｜久未解決'); if (lg >= 5 && un && lg / un >= 0.25) add(3, lg + ' 個問題久未解決（續留 3 次以上或超過 30 天）', '下次接觸該病人時優先處理'); var r7 = S.g('19｜待受理7天'); if (r7 >= 1) add(2, r7 + ' 件轉介超過 7 天未受理', '確認受理單位'); }
@@ -14991,11 +14993,11 @@ function hfMonth(view, ctl) {
   c0.foot([], '建議由固定規則產生（觸發條件見各卡），只提示、不指派到人、不追蹤是否執行；門檻為暫定值，上線滿一季後依觸發次數調整。資料品質列：事後補登超過 30%、住院未填病房超過 20% 時變色。');
   /* M1 照護流程 */
   var c1 = opCard(view, 'hfM1', '病人從指導到追蹤，流程停在哪裡？', { sub: lab + '｜各層件數，分母不同，不可互除' });
-  var v = function (d, k) { return hfV(M, [ym], d, k); }, e2 = v('指標', 'E-02'), e9 = v('指標', 'E-09'), e8 = v('指標', 'E-08');
+  var v = function (d, k) { return hfV(M, [ym], d, k); }, e25 = v('指標', 'E-25'), e9 = v('指標', 'E-09'), e8 = v('指標', 'E-08');
   hfChain(c1.body, [
     ['指導人次', v('指標', 'E-01').x, '同病人同日計 1'],
     ['紀錄筆數', v('指標', 'E-00').x, '一人次可有多筆'],
-    ['三項完整紀錄', e2.x, ym >= HCF.FROM ? '面向評估＋藥師查核＋教回；分母 ' + e2.n + ' 筆' : '2026 年 12 月起才有'],
+    ['完整照護', e25.x, e25.n ? '有記錄方式之紀錄 ' + e25.n + ' 筆' : '照護平台 v5.5 彙總後才有'],
     ['新發現用藥問題', v('指標', 'E-06').x, '不含回填'],
     ['本月確認解決', e8.x, '本月關閉 ' + e8.n + ' 件（含未結滿 30 天）'],
     ['追蹤到期', e9.n, '到期日在本月且已到'],
@@ -15051,17 +15053,19 @@ function hfQuarter(view, ctl) {
   var val = function (yy, code) {
     if (!yy) return '—';
     if (code === 'E-12M') { var a = hfV(M, yy, '指標×族群', 'E-12｜<65｜多重'), b = hfV(M, yy, '指標×族群', 'E-12｜65+｜多重'); return hfTxt({ x: a.x + b.x, n: a.n + b.n }); }
-    if (code === 'E-06' || code === 'E-12P') return String(hfV(M, yy, '指標', code).x) + ' 件';
+    if (code === 'E-06' || code === 'E-12P' || code === 'E-14Q' || code === 'E-13F') return String(hfV(M, yy, '指標', code).x) + ' 件';
+    if (code === 'E-14N' || code === 'E-13N') { var c0 = code === 'E-14N' ? 'E-14' : 'E-13', o0 = hfV(M, yy, '指標', c0); return o0.x + ' 件' + (o0.n ? '（分母 ' + o0.n + '；完整照護必填，僅作佐證）' : ''); }
+    if (code === 'E-22' || code === 'E-24') { var s2 = code === 'E-22' ? hfSub(M, yy, '指標×情境', 'E-22｜') : hfSub(M, yy, '指標×自動追蹤', 'E-24｜'), t2 = Object.keys(s2).reduce(function (x, k) { return x + s2[k].x; }, 0); return t2 ? Object.keys(s2).sort(function (x, y) { return s2[y].x - s2[x].x; }).map(function (k) { var L = code === 'E-22' ? HCF_SCN : HCF_TRIG; return (L[k] || k) + ' ' + (code === 'E-22' ? Math.round(s2[k].x / t2 * 100) + '%' : s2[k].x + ' 件'); }).join('、') : '—'; }
     if (code === 'E-15') { var s = hfSub(M, yy, '指標×來源', 'E-01｜'), t = Object.keys(s).reduce(function (x, k) { return x + s[k].x; }, 0); return t ? Object.keys(s).sort(function (x, y) { return s[y].x - s[x].x; }).map(function (k) { return (HC_SRC_TXT[k] || (k === 'PHC' ? '藥師門診' : k)) + ' ' + Math.round(s[k].x / t * 100) + '%'; }).join('、') : '—'; }
     return hfTxt(hfV(M, yy, '指標', code));
   };
   var R = []; HCF_THEMES.forEach(function (th) { th[1].forEach(function (z, i) { R.push({ cells: [i ? '' : th[0], z[1], val(Y, z[0]), val(P, z[0])], cls: i ? '' : 'hcf-th1' }); }); });
   c1.body.appendChild(opTable(['評鑑主題', '指標', '本季', '上季'], R, 'hcf-mx'));
-  c1.foot([], '主題名稱依 2026-12-03 列出的病人用藥教育評鑑要求；條號未核對，待提供現行條文後補上。各指標定義見本頁其他卡片。');
+  c1.foot([], '主題依病人用藥教育評鑑要求對位（2026-12-14 照護平台 v5.5 D-03，與照護平台儀表板同一份對照）；條號未核對，待提供現行條文後補上。完整照護改必填的項目（六要素、重複交互查核）只列件數，不當績效比率；快速記錄調劑時核對為選填，低值不代表未核對。');
   /* Q2 熱圖 */
   var c2 = opCard(view, 'hfQ2', '哪個疾病面向的照護品質需要討論？', { sub: lab + '｜依人次排序' }), det = axEl('div', 'hcf-pdhost');
   hfHeat(c2.body, Y, function (pk) { det.innerHTML = ''; hfPackDetail(det, pk, Y, P); det.scrollIntoView({ block: 'nearest' }); }); c2.body.appendChild(det);
-  c2.foot([], '完整紀錄率自 2026 年 12 月起；查核缺口率＝有缺口÷（符合＋有缺口）；教回首次答對＝逐項答對÷（答對＋提示後答對＋未答對）；問題確認解決＝已解決÷（本季關閉＋未結滿 30 天）。');
+  c2.foot([], '完整紀錄率（面向評估＋藥師查核＋教回）已停用（照護平台 v5.5 後兩項改選填），熱圖該欄僅供歷史對照；查核缺口率＝有缺口÷（符合＋有缺口）；教回首次答對＝逐項答對÷（答對＋提示後答對＋未答對）；問題確認解決＝已解決÷（本季關閉＋未結滿 30 天）。');
   /* Q3 病人理解 */
   var N = hfNames(M), c3 = opCard(view, 'hfQ3', '病人最常答錯哪些教回項目？哪種裝置最難學？', { sub: lab });
   var tb = hfSub(M, Y, '指標×教回', 'E-04｜'), tall = hfV(M, Y, '指標', 'E-04'), tr = Object.keys(tb).map(function (k) { return { name: hfShort(N.TB[k] || k, 20), x: tb[k].x, n: tb[k].n }; }).sort(function (a, b) { return (a.n >= 5 ? a.x / a.n : 2) - (b.n >= 5 ? b.x / b.n : 2); }).slice(0, 10);
