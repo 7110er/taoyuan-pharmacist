@@ -1508,7 +1508,7 @@ var IN_APP = (function () {
   return /\bLine\/|FBAN|FBAV|FB_IAB|Instagram|MicroMessenger|KAKAOTALK|; wv\)/i.test(ua);
 })();
 var IN_APP_MSG = '目前在 App 內建瀏覽器中開啟，Google 不允許在此登入。請點右上角「⋯」或分享選單，選擇「以瀏覽器開啟」（iPhone 用 Safari、Android 用 Chrome）後再登入。';
-var APP_VERSION = '8.0.0';
+var APP_VERSION = '8.0.1';
 var $ = function (id) { return document.getElementById(id); };
 var S = {
   session: null, user: null, catalog: null, data: {}, loadingKeys: {}, failedKeys: {},
@@ -1653,20 +1653,21 @@ function prepCatalog(j) {
 
 /* ---------- 資料新鮮度：後台重建資料後，前台自動偵測並更新（v2.10） ----------
    1. 網頁開著時每 5 分鐘、或從其他分頁切回本頁時，向後台查詢一次目錄，比對各分頁的「資料更新時間」。
-   2. 有變動且使用者約 1 分鐘內沒有操作 → 清除前台暫存並重畫目前畫面，頂端提示「資料已更新」。
+   2. 有變動、畫面停在最上方且 5 分鐘內沒有操作 → 清除前台暫存並重畫目前畫面，頂端提示「資料已更新」。
       使用者正在操作（篩選、放大檢視、閱讀全文、輸入搜尋）→ 只顯示「有新資料，點此更新」，不打斷畫面。
    3. 網站本身（index.html）換版時，提示重新載入。 */
 var FRESH = { every: 5 * 60 * 1000, sig: '', busy: false, last: 0, timer: null, pending: null, act: 0, etag: '', verChecked: false };
 function freshSig(cat) { var a = (cat.sheets || []).map(function (x) { return String(x.updated || ''); }).filter(Boolean).sort(); return a.length ? a[a.length - 1] + '#' + a.length + '#' + a.join('').length : ''; }
 function freshLatest(cat) { var a = (cat.sheets || []).map(function (x) { return String(x.updated || ''); }).filter(Boolean).sort(); return a.length ? a[a.length - 1] : ''; }
 function freshBusyUser() {
-  if (Date.now() - FRESH.act < 60000) return true;
+  if (Date.now() - FRESH.act < 5 * 60000) return true;
+  if ((window.pageYOffset || document.documentElement.scrollTop || 0) > 200) return true; /* v8.0.1：已往下捲＝正在閱讀，只提示、不換畫面 */
   if (document.querySelector('.chart.focused')) return true;
   var dr = $('drawer'); if (dr && !dr.hidden) return true;
   var ae = document.activeElement; if (ae && (ae.id === 'q' || /^(SELECT|INPUT|TEXTAREA)$/.test(ae.tagName))) return true;
   return false;
 }
-['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (ev) { document.addEventListener(ev, function () { FRESH.act = Date.now(); }, { passive: true, capture: true }); });
+['pointerdown', 'keydown', 'wheel', 'touchstart', 'touchmove', 'scroll'].forEach(function (ev) { document.addEventListener(ev, function () { FRESH.act = Date.now(); }, { passive: true, capture: true }); });
 function freshBar(msg, btnText, onBtn, sticky) {
   var b = $('freshBar');
   if (!b) { b = document.createElement('div'); b.id = 'freshBar'; b.className = 'fresh-bar'; b.setAttribute('role', 'status'); b.setAttribute('aria-live', 'polite'); document.body.appendChild(b); }
@@ -3846,8 +3847,9 @@ function loadImprovement() {
     t.innerHTML = h + '</tbody>'; v.appendChild(t);
   }).catch(function (e) { $('impStatus').textContent = e.code === 'NO_PERMISSION' ? EMPTY_TEXT.NO_PERMISSION : e.message; });
 }
-var rsTimer = null;
-window.addEventListener('resize', function () { clearTimeout(rsTimer); rsTimer = setTimeout(function () { if ($('dashPanel') && !$('dashPanel').hidden && S.dash && !/^overview/.test(S.dashId || '') && !/^metrics:/.test(S.dashId || '') && !document.querySelector('.chart.focused')) renderDashboard(); }, 250); });
+/* v8.0.1：手機捲動時網址列收合只改變高度，不重畫；寬度真的改變（轉向、縮放視窗）才重畫 */
+var rsTimer = null, rsW = document.documentElement.clientWidth;
+window.addEventListener('resize', function () { if (Math.abs(document.documentElement.clientWidth - rsW) < 24) return; clearTimeout(rsTimer); rsTimer = setTimeout(function () { var w = document.documentElement.clientWidth; if (Math.abs(w - rsW) < 24) return; rsW = w; if ($('dashPanel') && !$('dashPanel').hidden && S.dash && !/^overview/.test(S.dashId || '') && !/^metrics:/.test(S.dashId || '') && !document.querySelector('.chart.focused')) renderDashboard(); }, 250); });
 
 /* 測試用介面（不含任何資料或憑證） */
 window.__taoe = { sanitizeHtml: sanitizeHtml, renderCell: renderCell, plainText: plainText, hasHtml: hasHtml, isFullDoc: isFullDoc,
@@ -15529,7 +15531,7 @@ function cbxCsv(view) {
 }
 /* 掛載：取代 v7 的三檢視切換列；舊檢視移入「詳細分析」。「CBME 群體彙總」尚未發布時維持 v7 版面，發布後自動切換 */
 var cbxMount0 = ax7Mount;
-ax7Mount = function (box) { if (box.querySelector('.cbx-top')) return; if (!kdFindKey(CBX.T.G)) return cbxMount0(box); var bar = axEl('section', 'chart ax-card v7-bar v7-keep cbx-top'), view = axEl('div', 'v7-view v7-keep cbx-view'); box.insertBefore(view, box.firstChild); box.insertBefore(bar, view); CBX.box = box; CBX.bar = bar; CBX.view = view; CBX.p = null; if (CBX.role !== cbxRole()) { CBX.role = cbxRole(); CBX.mode = null; CBX.who = null; } cbxDraw(); };
+ax7Mount = function (box) { if (box.querySelector('.cbx-top')) return; if (!kdFindKey(CBX.T.G)) return cbxMount0(box); var bar = axEl('section', 'chart ax-card v7-bar v7-keep cbx-top'), view = axEl('div', 'v7-view v7-keep cbx-view'); box.insertBefore(view, box.firstChild); box.insertBefore(bar, view); CBX.box = box; CBX.bar = bar; CBX.view = view; if (CBX.cat !== S.catalog) { CBX.cat = S.catalog; CBX.p = null; } if (CBX.role !== cbxRole()) { CBX.role = cbxRole(); CBX.mode = null; CBX.who = null; } cbxDraw(); };
 (function () {
   var o0 = openDashboard; openDashboard = function (id) { if (id !== CBX.dash) { CBX.p = null; CBX.D = null; CBX.who = null; CBX.stage = null; CBX.mode = null; } CBX.dash = id; return o0.apply(this, arguments); };
   var css = document.createElement('style'); css.textContent = [
